@@ -62,7 +62,7 @@ function ok(r){if(!r.ok)throw new Error(r.status);return r}
 function listProposals(){return fetch(SUPABASE_URL+'/rest/v1/proposals?select=*,votes(*),motm(*)&order=created_at.desc&limit=20',{headers:H}).then(ok).then(function(r){return r.json()})}
 function addProposal(p){function post(b){return fetch(SUPABASE_URL+'/rest/v1/proposals',{method:'POST',headers:Object.assign({Prefer:'return=minimal'},H),body:JSON.stringify(b)}).then(ok)}
  return post(p).catch(function(){var q=Object.assign({},p);delete q.needed_players;return post(q)})}
-var NEEDS=[6,8,10,12,14,16];
+var NEEDS=[10,12,14,16];
 function needOf(p){return p.needed_players||10}
 function shareText(p){var yes=p.votes.filter(function(v){return v.coming}),n=needOf(p);
  var L=['ماتش '+p.proposer+' - الوقت '+p.play_time+' - '+pitchLabel(p.pitch),
