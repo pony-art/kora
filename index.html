@@ -22,6 +22,7 @@ input[type=text]{width:100%;height:48px;padding:0 12px;border:1px solid #d6d3d1;
 button{font:inherit;cursor:pointer}
 .btn{min-height:48px;padding:0 18px;border-radius:12px;border:2px solid #16a34a;background:#fff;color:#14532d;font-weight:700;font-size:15px}
 .btn.on{background:#16a34a;border-color:#15803d;color:#fff}
+.a-btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 .btn.main{width:100%;min-height:56px;border:0;background:#facc15;color:#14532d;font-size:18px;font-weight:800;box-shadow:0 4px 0 #ca8a04}
 .btn:disabled{background:#e5e7eb;color:#9ca3af;border-color:#e5e7eb;box-shadow:none;cursor:default}
 .days{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -59,7 +60,20 @@ function nextDays(){var n=new Date(Date.now()+3*3600*1000);var a=[];for(var i=0;
 var H={apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY,'Content-Type':'application/json'};
 function ok(r){if(!r.ok)throw new Error(r.status);return r}
 function listProposals(){return fetch(SUPABASE_URL+'/rest/v1/proposals?select=*,votes(*),motm(*)&order=created_at.desc&limit=20',{headers:H}).then(ok).then(function(r){return r.json()})}
-function addProposal(p){return fetch(SUPABASE_URL+'/rest/v1/proposals',{method:'POST',headers:Object.assign({Prefer:'return=minimal'},H),body:JSON.stringify(p)}).then(ok)}
+function addProposal(p){function post(b){return fetch(SUPABASE_URL+'/rest/v1/proposals',{method:'POST',headers:Object.assign({Prefer:'return=minimal'},H),body:JSON.stringify(b)}).then(ok)}
+ return post(p).catch(function(){var q=Object.assign({},p);delete q.needed_players;return post(q)})}
+var NEEDS=[6,8,10,12,14,16];
+function needOf(p){return p.needed_players||10}
+function shareText(p){var yes=p.votes.filter(function(v){return v.coming}),n=needOf(p);
+ var L=['ماتش '+p.proposer+' - الوقت '+p.play_time+' - '+pitchLabel(p.pitch),
+  'المطلوب '+n+' - جاي '+yes.length+(yes.length>=n?' - العدد كمل':' - ناقص '+(n-yes.length))];
+ if(yes.length)L.push('الجايين: '+yes.map(function(v){return v.voter}).join('، '));
+ L.push('الأيام:');p.days.forEach(function(d){L.push('- '+d+': '+yes.filter(function(v){return v.days.indexOf(d)>=0}).length)});
+ L.push('الملعب: الابتكارية '+yes.filter(function(v){return v.pitch==='ibtikaria'}).length+' - ون '+yes.filter(function(v){return v.pitch==='ones'}).length);
+ L.push('صوّتوا من هنا: '+location.href.split('#')[0]);return L.join('\n')}
+function copyText(t,done){function fb(){var a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();try{document.execCommand('copy')}catch(e){}document.body.removeChild(a);done()}
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,fb);else fb()}
+var copied={};
 function upsert(t,row){return fetch(SUPABASE_URL+'/rest/v1/'+t+'?on_conflict=proposal_id,voter',{method:'POST',headers:Object.assign({Prefer:'resolution=merge-duplicates,return=minimal'},H),body:JSON.stringify(row)}).then(ok)}
 
 function rpc(name,args){return fetch(SUPABASE_URL+'/rest/v1/rpc/'+name,{method:'POST',headers:H,body:JSON.stringify(args)}).then(ok).then(function(r){return r.json()})}
@@ -70,7 +84,7 @@ function delBtn(kind,id,label){var key=kind+id;return h('button',{type:'button',
 function h(tag,attrs,kids){var e=document.createElement(tag);for(var k in (attrs||{})){var v=attrs[k];if(k==='class')e.className=v;else if(k==='text')e.textContent=v;else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),v);else if(v===true)e.setAttribute(k,'');else if(v!==false&&v!=null)e.setAttribute(k,v)}
  (kids||[]).forEach(function(c){if(c==null||c===false)return;e.appendChild(typeof c==='string'?document.createTextNode(c):c)});return e}
 
-var state={name:'',tab:'games',items:null,error:'',draft:{days:[],time:'9 م',pitch:'both',busy:false,err:''},cards:{}};
+var state={name:'',mark:{},tab:'games',items:null,error:'',draft:{days:[],time:'9 م',needed:10,pitch:'both',busy:false,err:''},cards:{}};
 function normName(v){return String(v||'').normalize('NFC').replace(/\s+/g,' ').trim()}
 function nameOk(v){return normName(v).split(' ').filter(Boolean).length>=2}
 try{var sv=normName(localStorage.getItem('kora-name'));state.name=nameOk(sv)?sv:''}catch(e){}
@@ -87,7 +101,8 @@ function viewPropose(){var d=state.draft,days=nextDays();var ready=state.name.tr
   dayPicker(days,d.days,render),
   h('label',{text:'الوقت'}),h('div',{class:'row'},TIMES.map(function(t){return btn(t,d.time===t,function(){d.time=t;render()})})),
   h('label',{text:'الملعب'}),h('div',{class:'row'},PITCHES.map(function(p){return btn(p.l,d.pitch===p.v,function(){d.pitch=p.v;render()})}).concat([btn('نصوّت عليه',d.pitch==='both',function(){d.pitch='both';render()})])),
-  btn(d.busy?'ثانية واحدة…':'نزّل الماتش',false,function(){d.busy=true;d.err='';render();addProposal({proposer:state.name.trim(),days:d.days.slice(),play_time:d.time,pitch:d.pitch}).then(function(){d.days=[];d.busy=false;state.tab='games';reload()}).catch(function(){d.busy=false;d.err='ماتحفظش. اتأكد من النت وجرب تاني.';render()})},'main',!ready||d.busy),
+  h('label',{text:'عدد اللاعبين المطلوب'}),h('div',{class:'row'},NEEDS.map(function(n){return btn(String(n),d.needed===n,function(){d.needed=n;render()})})),
+  btn(d.busy?'ثانية واحدة…':'نزّل الماتش',false,function(){d.busy=true;d.err='';render();addProposal({proposer:state.name.trim(),days:d.days.slice(),play_time:d.time,pitch:d.pitch,needed_players:d.needed}).then(function(){d.days=[];d.busy=false;state.tab='games';reload()}).catch(function(){d.busy=false;d.err='ماتحفظش. اتأكد من النت وجرب تاني.';render()})},'main',!ready||d.busy),
   !ready?h('div',{class:'note',text:'اختار يوم على الأقل.'}):null,
   d.err?h('div',{class:'err',text:d.err}):null])}
 
@@ -102,6 +117,7 @@ function viewCard(p){var me=state.name.trim(),c=cardState(p);
  var kids=[h('h3',{text:p.proposer+' بيقترح ماتش'}),
   h('p',{class:'meta',text:'الوقت: '+p.play_time+' · الملعب: '+pitchLabel(p.pitch)}),
   h('p',{class:'meta',text:yes.length+' جاي'+(yes.length?': '+yes.map(function(v){return v.voter}).join('، '):'')}),
+  h('div',{class:'trow'},[h('span',{text:'المطلوب '+needOf(p)+' لاعب'}),h('b',{text:yes.length>=needOf(p)?'العدد كمل':'ناقص '+(needOf(p)-yes.length)})]),
   no.length?h('p',{class:'meta',text:'مش جاي: '+no.map(function(v){return v.voter}).join('، ')}):null,
   h('div',{class:'tally'},rows),
   h('label',{text:'جاي؟'}),
@@ -110,21 +126,60 @@ function viewCard(p){var me=state.name.trim(),c=cardState(p);
   h('label',{text:'الملعب'}),h('div',{class:'row'},PITCHES.map(function(x){return btn(x.l,c.pitch===x.v,function(){c.pitch=x.v;render()})}).concat([btn('أي واحد فيهم',c.pitch==='any',function(){c.pitch='any';render()})])))}
  kids.push(btn(mine?'غيّر صوتي':'سجّل صوتي',false,function(){send('votes',{proposal_id:p.id,voter:me,coming:c.coming==='yes',days:c.coming==='yes'?c.days:[],pitch:c.coming==='yes'?c.pitch:'any'})},'main',!can||c.busy));
  if(!me)kids.push(h('div',{class:'note',text:'سجّل اسمك الأول قبل ما تصوّت.'}));
- var inp=h('input',{type:'text',id:'pl'+p.id,value:c.player,oninput:function(e){c.player=e.target.value;var b=document.getElementById('plb'+p.id);if(b)b.disabled=!(state.name.trim()&&c.player.trim())||c.busy}});inp.value=c.player;
- kids.push(h('div',{class:'motm'},[h('h4',{text:'رجل الماتش'}),top?h('p',{class:'meta',text:top}):null,h('label',{for:'pl'+p.id,text:'مين نجم الماتش؟'}),inp,
-  h('button',{type:'button',id:'plb'+p.id,class:'btn',disabled:!(me&&c.player.trim())||c.busy,onclick:function(){send('motm',{proposal_id:p.id,voter:me,player:c.player.trim()})},text:'صوّت'})]));
+ kids.push(h('div',{class:'row'},[h('a',{class:'btn a-btn',href:'https://wa.me/?text='+encodeURIComponent(shareText(p)),target:'_blank',rel:'noopener',text:'ابعت النتيجة واتساب'}),
+  h('button',{type:'button',class:'btn',onclick:function(){copyText(shareText(p),function(){copied[p.id]=true;render();setTimeout(function(){copied[p.id]=false;render()},1500)})},text:copied[p.id]?'اتنسخت':'انسخ النتيجة'})]));
  if(c.err)kids.push(h('div',{class:'err',text:c.err}));
  if(admin.on){var ab=[h('h4',{text:'إدارة (أدمن)'})];
   p.votes.forEach(function(v){ab.push(h('div',{class:'trow'},[h('span',{text:v.voter+(v.coming?' (جاي)':' (مش جاي)')}),delBtn('vote',v.id,'امسح')]))});
-  p.motm.forEach(function(m){ab.push(h('div',{class:'trow'},[h('span',{text:m.voter+' ← '+m.player}),delBtn('motm',m.id,'امسح')]))});
+  ab.push(h('label',{text:'غيّر عدد اللاعبين المطلوب'}),h('div',{class:'row'},NEEDS.map(function(n){return btn(String(n),needOf(p)===n,function(){admin.busy=true;render();rpc('admin_set_needed',{row_id:p.id,n:n,passcode:admin.code}).then(function(){admin.busy=false;reload()}).catch(function(){admin.busy=false;admin.err='مش شغال. اتأكد إنك شغّلت الـSQL الجديد.';render()})})})));
+  var mk=state.mark[p.id]||(state.mark[p.id]={day:p.days[0],pitch:p.pitch==='both'?'ibtikaria':p.pitch,time:p.play_time});
+  ab.push(h('h4',{text:'اتلعب؟ ثبّت التفاصيل'}),h('label',{text:'اليوم اللي اتلعب فيه'}),dayPicker1(p.days,mk.day,function(v){mk.day=v;render()}),
+   h('label',{text:'الملعب'}),h('div',{class:'row'},PITCHES.map(function(x){return btn(x.l,mk.pitch===x.v,function(){mk.pitch=x.v;render()})})),
+   h('label',{text:'الوقت'}),h('div',{class:'row'},TIMES.map(function(t){return btn(t,mk.time===t,function(){mk.time=t;render()})})),
+   markBtn(p.id,mk));
   ab.push(delBtn('proposal',p.id,'امسح الماتش كله'));kids.push(h('div',{class:'motm'},ab))}
  return h('div',{class:'card'},kids)}
 
+function dayPicker1(options,cur,fn){return h('div',{class:'days'},options.map(function(d){return btn(d,cur===d,function(){fn(d)})}))}
+function markBtn(id,mk){var key='mark'+id;return h('button',{type:'button',class:'btn main',disabled:admin.busy,onclick:function(){if(admin.confirm!==key){admin.confirm=key;render();return}admin.confirm='';admin.busy=true;render();rpc('admin_mark_played',{row_id:id,day:mk.day,pitch:mk.pitch,play_time:mk.time,passcode:admin.code}).then(function(r){admin.busy=false;if(r!==true){admin.err='ماتثبتش. اتأكد من الكود.'}reload()}).catch(function(){admin.busy=false;admin.err='مش شغال. اتأكد إنك شغّلت الـSQL الجديد في Supabase.';render()})},text:admin.confirm===key?'متأكد؟ دوس تاني':'اتلعب'})}
+function viewPlayedCard(p){var me=state.name.trim();var c=state.cards['p'+p.id]||(state.cards['p'+p.id]={player:'',busy:false,err:''});
+ var yes=p.votes.filter(function(v){return v.coming});
+ var tally={};p.motm.forEach(function(m){var k=normName(m.player);if(k)tally[k]=(tally[k]||0)+1});
+ var names=Object.keys(tally).sort(function(a,b){return tally[b]-tally[a]});
+ var mine=p.motm.filter(function(m){return m.voter===me})[0];
+ var kids=[h('h3',{text:'ماتش '+(p.played_day||'')}),h('p',{class:'meta',text:'الوقت: '+(p.played_time||p.play_time)+' · الملعب: '+pitchLabel(p.played_pitch||p.pitch)}),
+  yes.length?h('p',{class:'meta',text:'كانوا مسجلين: '+yes.map(function(v){return v.voter}).join('، ')}):null,
+  h('h4',{text:'رجل الماتش'}),
+  names.length?h('div',{class:'tally'},names.map(function(k){return h('div',{class:'trow'},[h('span',{text:k}),h('b',{text:String(tally[k])})])})):h('p',{class:'meta',text:'لسه محدش صوّت.'}),
+  mine?h('p',{class:'meta',text:'صوتك: '+mine.player+' (تقدر تغيّره)'}):null,
+  h('label',{for:'pl'+p.id,text:'مين نجم الماتش؟'})];
+ var inp=h('input',{type:'text',id:'pl'+p.id,oninput:function(e){c.player=e.target.value;var b=document.getElementById('plb'+p.id);if(b)b.disabled=!(state.name.trim()&&c.player.trim())||c.busy}});inp.value=c.player;kids.push(inp);
+ kids.push(h('button',{type:'button',id:'plb'+p.id,class:'btn main',disabled:!(me&&c.player.trim())||c.busy,onclick:function(){c.busy=true;c.err='';render();upsert('motm',{proposal_id:p.id,voter:me,player:normName(c.player)}).then(function(){c.busy=false;c.player='';reload()}).catch(function(){c.busy=false;c.err='ماتحفظش. اتأكد من النت وجرب تاني.';render()})},text:mine?'غيّر صوتي':'صوّت'}));
+ if(!me)kids.push(h('div',{class:'note',text:'سجّل اسمك الأول قبل ما تصوّت.'}));
+ kids.push(h('div',{class:'row'},[h('a',{class:'btn a-btn',href:'https://wa.me/?text='+encodeURIComponent(shareText(p)),target:'_blank',rel:'noopener',text:'ابعت النتيجة واتساب'}),
+  h('button',{type:'button',class:'btn',onclick:function(){copyText(shareText(p),function(){copied[p.id]=true;render();setTimeout(function(){copied[p.id]=false;render()},1500)})},text:copied[p.id]?'اتنسخت':'انسخ النتيجة'})]));
+ if(c.err)kids.push(h('div',{class:'err',text:c.err}));
+ if(admin.on){var ab=[h('h4',{text:'إدارة (أدمن)'})];
+  p.motm.forEach(function(m){ab.push(h('div',{class:'trow'},[h('span',{text:m.voter+' ← '+m.player}),delBtn('motm',m.id,'امسح')]))});
+  ab.push(h('button',{type:'button',class:'btn',disabled:admin.busy,onclick:function(){var key='unplay'+p.id;if(admin.confirm!==key){admin.confirm=key;render();return}admin.confirm='';admin.busy=true;render();rpc('admin_unmark_played',{row_id:p.id,passcode:admin.code}).then(function(){admin.busy=false;reload()}).catch(function(){admin.busy=false;admin.err='مش شغال.';render()})},text:admin.confirm==='unplay'+p.id?'متأكد؟ دوس تاني':'رجّعه للماتشات المقترحة'}));
+  ab.push(delBtn('proposal',p.id,'امسح الماتش كله'));kids.push(h('div',{class:'motm'},ab))}
+ return h('div',{class:'card'},kids)}
+function viewPlayed(){var kids=[h('h2',{text:'الماتشات اللي اتلعبت'})];
+ if(state.error)kids.push(h('div',{class:'err',text:state.error}));
+ if(!state.items&&!state.error)kids.push(h('p',{class:'meta',text:'ثانية بنحمّل…'}));
+ var wins={};(state.items||[]).filter(function(p){return p.played&&p.motm.length}).forEach(function(p){var t={};p.motm.forEach(function(m){var k=normName(m.player);if(k)t[k]=(t[k]||0)+1});var mx=0;for(var k in t)if(t[k]>mx)mx=t[k];for(var k2 in t)if(t[k2]===mx)wins[k2]=(wins[k2]||0)+1});
+ var board=Object.keys(wins).sort(function(a,b){return wins[b]-wins[a]});
+ if(board.length){kids.push(h('div',{class:'card'},[h('h3',{text:'ترتيب نجوم الماتش'})].concat(board.map(function(k,i){return h('div',{class:'trow'},[h('span',{text:(i+1)+'. '+k}),h('b',{text:String(wins[k])})])}))))}
+ var list=(state.items||[]).filter(function(p){return p.played}).sort(function(a,b){return String(b.played_at).localeCompare(String(a.played_at))});
+ if(state.items&&!list.length)kids.push(h('div',{class:'note',text:'لسه مفيش ماتشات اتلعبت. أول ما الماتش يخلص، الأدمن بيثبّته هنا وتصوّتوا على رجل الماتش.'}));
+ list.forEach(function(p){kids.push(viewPlayedCard(p))});return h('section',{class:'sec',style:'display:flex;flex-direction:column;gap:16px'},kids)}
 function viewGames(){var kids=[h('h2',{text:'الماتشات المقترحة'})];
  if(state.error)kids.push(h('div',{class:'err',text:state.error}));
  if(!state.items&&!state.error)kids.push(h('p',{class:'meta',text:'ثانية بنحمّل…'}));
  if(state.items&&!state.items.length)kids.push(h('div',{class:'note',text:'مفيش ماتشات لسه. دوس على "اقترح ماتش" وابدأ.'}));
- (state.items||[]).forEach(function(p){kids.push(viewCard(p))});return h('section',{class:'sec',style:'display:flex;flex-direction:column;gap:16px'},kids)}
+ var open=(state.items||[]).filter(function(p){return !p.played});
+ if(state.items&&state.items.length&&!open.length)kids.push(h('div',{class:'note',text:'مفيش ماتشات مفتوحة دلوقتي.'}));
+ open.forEach(function(p){kids.push(viewCard(p))});return h('section',{class:'sec',style:'display:flex;flex-direction:column;gap:16px'},kids)}
 
 function adminInp(){var i=h('input',{type:'password',id:'ac',autocomplete:'off',oninput:function(e){admin.code=e.target.value;var b=i.nextSibling;if(b)b.disabled=admin.busy||!admin.code}});i.value=admin.code;return i}
 function footer(){return[admin.on?h('div',{class:'row'},[h('span',{class:'foot',text:'وضع الأدمن شغال'}),h('button',{type:'button',class:'btn',onclick:function(){admin.on=false;admin.code='';admin.confirm='';render()},text:'اقفل'})]):
@@ -142,8 +197,8 @@ function render(){var app=document.getElementById('app');var days=nextDays();
  if(!state.name&&!admin.on){app.replaceChildren.apply(app,viewGate(days))}else{
  app.replaceChildren.apply(app,[heroEl(days),
   state.name?h('div',{class:'name'},[h('label',{text:'مسجّل باسم'}),h('div',{class:'row',style:'align-items:center;justify-content:space-between'},[h('b',{text:state.name}),h('button',{type:'button',class:'btn',onclick:function(){state.name='';gate.val='';try{localStorage.removeItem('kora-name')}catch(e){}render()},text:'غيّر الاسم'})])]):h('div',{class:'note',text:'وضع الأدمن من غير اسم: تقدر تمسح بس.'}),
-  h('div',{class:'row'},[btn('الماتشات',state.tab==='games',function(){state.tab='games';render()}),btn('اقترح ماتش',state.tab==='propose',function(){state.tab='propose';render()})]),
-  state.tab==='propose'?viewPropose():viewGames()].concat(footer()))}
+  h('div',{class:'row'},[btn('الماتشات',state.tab==='games',function(){state.tab='games';render()}),btn('اقترح ماتش',state.tab==='propose',function(){state.tab='propose';render()}),btn('الماتشات اللي اتلعبت',state.tab==='played',function(){state.tab='played';render()})]),
+  state.tab==='propose'?viewPropose():state.tab==='played'?viewPlayed():viewGames()].concat(footer()))}
  window.scrollTo(0,scroll);
  if(f){var el=document.getElementById(f);if(el){el.focus();if(pos!=null)try{el.setSelectionRange(pos,pos)}catch(e){}}}}
 function refreshGates(){render()}
