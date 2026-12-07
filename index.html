@@ -39,6 +39,7 @@ h4{margin:0;font-size:16px;font-weight:800;color:#14532d}
 .note{padding:12px 14px;border-inline-start:3px solid #d6d3d1;color:#585254}
 .err{padding:12px 14px;border-inline-start:3px solid #ed313e;color:#b91c1c}
 .btn.del{min-height:36px;padding:0 12px;border-color:#ed313e;color:#b91c1c;font-size:14px}.btn.main.del{width:100%}.adm{background:none;border:0;text-align:start;text-decoration:underline;padding:4px 0;color:#9ca3af}
+.teams{display:grid;grid-template-columns:1fr 1fr;gap:10px}.team{padding:10px;border-radius:14px;background:#fff;display:flex;flex-direction:column;gap:6px;border:2px solid}.team.red{border-color:#dc2626}.team.blue{border-color:#2563eb}.team h4{margin:0;padding:6px;border-radius:8px;text-align:center;color:#fff}.team.red h4{background:#dc2626}.team.blue h4{background:#2563eb}.team .p{display:flex;justify-content:space-between;gap:6px;font-size:14px}.team .p i{font-style:normal;color:#585254}
 .credit{margin:8px 0 0;text-align:center;font-size:12px;color:#9ca3af}
 .foot{color:#585254;font-size:14px}
 @media(min-width:768px){h1{font-size:60px}}
@@ -63,6 +64,16 @@ function listProposals(){return fetch(SUPABASE_URL+'/rest/v1/proposals?select=*,
 function addProposal(p){function post(b){return fetch(SUPABASE_URL+'/rest/v1/proposals',{method:'POST',headers:Object.assign({Prefer:'return=minimal'},H),body:JSON.stringify(b)}).then(ok)}
  return post(p).catch(function(){var q=Object.assign({},p);delete q.needed_players;return post(q)})}
 var NEEDS=[10,12,14,16];
+var POS=[{v:'gk',l:'حارس'},{v:'def',l:'دفاع'},{v:'mid',l:'وسط'},{v:'att',l:'هجوم'}];
+function posLabel(v){for(var i=0;i<POS.length;i++)if(POS[i].v===v)return POS[i].l;return v}
+function splitTeams(yes){var ps=yes.map(function(v){return{n:v.voter,o:(v.positions&&v.positions.length)?v.positions.slice():POS.map(function(x){return x.v})}});
+ ps.sort(function(a,b){return a.o.length-b.o.length||a.n.localeCompare(b.n)});
+ var R={list:[],c:{}},B={list:[],c:{}};
+ ps.forEach(function(p){var t;if(R.list.length!==B.list.length)t=R.list.length<B.list.length?R:B;else{var sr=0,sb=0;p.o.forEach(function(k){sr+=R.c[k]||0;sb+=B.c[k]||0});t=sr<=sb?R:B}
+  var o=t===R?B:R,best=null,bs=0;p.o.forEach(function(k){var sc=((t.c[k]||0)-(o.c[k]||0))*100+(t.c[k]||0);if(best===null||sc<bs){best=k;bs=sc}});
+  t.c[best]=(t.c[best]||0)+1;t.list.push({n:p.n,p:best})});
+ return{red:R.list,blue:B.list}}
+function teamLine(a){return a.map(function(x){return x.n+' ('+posLabel(x.p)+')'}).join('، ')}
 function needOf(p){return p.needed_players||10}
 function shareText(p){var yes=p.votes.filter(function(v){return v.coming}),n=needOf(p);
  var L=['ماتش '+p.proposer+' - الوقت '+p.play_time+' - '+pitchLabel(p.pitch),
@@ -70,12 +81,14 @@ function shareText(p){var yes=p.votes.filter(function(v){return v.coming}),n=nee
  if(yes.length)L.push('الجايين: '+yes.map(function(v){return v.voter}).join('، '));
  L.push('الأيام:');p.days.forEach(function(d){L.push('- '+d+': '+yes.filter(function(v){return v.days.indexOf(d)>=0}).length)});
  L.push('الملعب: الابتكارية '+yes.filter(function(v){return v.pitch==='ibtikaria'}).length+' - ون '+yes.filter(function(v){return v.pitch==='ones'}).length);
+ if(yes.length>=2){var tm=splitTeams(yes);L.push('الفريق الأحمر: '+teamLine(tm.red));L.push('الفريق الأزرق: '+teamLine(tm.blue))}
  L.push('صوّتوا من هنا: '+location.href.split('#')[0]);return L.join('\n')}
 function copyText(t,done){function fb(){var a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();try{document.execCommand('copy')}catch(e){}document.body.removeChild(a);done()}
  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,fb);else fb()}
 var copied={};
 function upsert(t,row){return fetch(SUPABASE_URL+'/rest/v1/'+t+'?on_conflict=proposal_id,voter',{method:'POST',headers:Object.assign({Prefer:'resolution=merge-duplicates,return=minimal'},H),body:JSON.stringify(row)}).then(ok)}
 
+function upsertVote(row){return upsert('votes',row).catch(function(){var q=Object.assign({},row);delete q.positions;return upsert('votes',q)})}
 function rpc(name,args){return fetch(SUPABASE_URL+'/rest/v1/rpc/'+name,{method:'POST',headers:H,body:JSON.stringify(args)}).then(ok).then(function(r){return r.json()})}
 var admin={on:false,asking:false,code:'',err:'',busy:false,confirm:''};
 function adminLogin(){admin.busy=true;admin.err='';render();rpc('admin_check',{passcode:admin.code}).then(function(r){admin.busy=false;if(r===true){admin.on=true;admin.asking=false}else{admin.err='الكود غلط.';admin.code=''}render()}).catch(function(){admin.busy=false;admin.err='مش شغال. اتأكد إن كود الأدمن اتضاف في Supabase.';render()})}
@@ -90,7 +103,7 @@ function nameOk(v){return normName(v).split(' ').filter(Boolean).length>=2}
 try{var sv=normName(localStorage.getItem('kora-name'));state.name=nameOk(sv)?sv:''}catch(e){}
 function setName(v){state.name=normName(v);try{localStorage.setItem('kora-name',state.name)}catch(e){}}
 var gate={val:'',err:''};
-function cardState(p){var me=state.name.trim();var c=state.cards[p.id];if(!c){var mine=p.votes.filter(function(v){return v.voter===me})[0];var mm=p.motm.filter(function(m){return m.voter===me})[0];c=state.cards[p.id]={coming:mine?(mine.coming?'yes':'no'):'yes',days:mine?mine.days.slice():[],pitch:mine?mine.pitch:'any',player:mm?mm.player:'',busy:false,err:''}}return c}
+function cardState(p){var me=state.name.trim();var c=state.cards[p.id];if(!c){var mine=p.votes.filter(function(v){return v.voter===me})[0];var mm=p.motm.filter(function(m){return m.voter===me})[0];c=state.cards[p.id]={coming:mine?(mine.coming?'yes':'no'):'yes',days:mine?mine.days.slice():[],pitch:mine?mine.pitch:'any',positions:(mine&&mine.positions)?mine.positions.slice():[],player:mm?mm.player:'',busy:false,err:''}}return c}
 function toggle(arr,v){var i=arr.indexOf(v);if(i>=0)arr.splice(i,1);else arr.push(v)}
 function btn(label,on,fn,cls,dis){return h('button',{type:'button',class:'btn '+(cls||'')+(on?' on':''),onclick:fn,disabled:!!dis,'aria-pressed':on?'true':null,text:label})}
 function dayPicker(options,picked,rerender){return h('div',{class:'days'},options.map(function(d){return btn(d.l,picked.indexOf(d.v)>=0,function(){toggle(picked,d.v);rerender()})}))}
@@ -110,21 +123,25 @@ function viewCard(p){var me=state.name.trim(),c=cardState(p);
  var yes=p.votes.filter(function(v){return v.coming}),no=p.votes.filter(function(v){return!v.coming});
  var tally={};p.motm.forEach(function(m){var k=m.player.trim();if(k)tally[k]=(tally[k]||0)+1});
  var top=Object.keys(tally).sort(function(a,b){return tally[b]-tally[a]}).map(function(k){return k+': '+tally[k]}).join(' · ');
- var can=me&&(c.coming==='no'||c.days.length>0);var mine=p.votes.some(function(v){return v.voter===me});
+ var can=me&&(c.coming==='no'||(c.days.length>0&&c.positions.length>=2));var mine=p.votes.some(function(v){return v.voter===me});
  var rows=p.days.map(function(d){return h('div',{class:'trow'},[h('span',{text:d}),h('b',{text:String(yes.filter(function(v){return v.days.indexOf(d)>=0}).length)})])})
   .concat(PITCHES.map(function(x){return h('div',{class:'trow'},[h('span',{text:x.l}),h('b',{text:String(yes.filter(function(v){return v.pitch===x.v}).length)})])}));
- function send(table,row){c.busy=true;c.err='';render();upsert(table,row).then(function(){c.busy=false;reload()}).catch(function(){c.busy=false;c.err='ماتحفظش. اتأكد من النت وجرب تاني.';render()})}
+ function send(table,row){c.busy=true;c.err='';render();upsertVote(row).then(function(){c.busy=false;reload()}).catch(function(){c.busy=false;c.err='ماتحفظش. اتأكد من النت وجرب تاني.';render()})}
  var kids=[h('h3',{text:p.proposer+' بيقترح ماتش'}),
   h('p',{class:'meta',text:'الوقت: '+p.play_time+' · الملعب: '+pitchLabel(p.pitch)}),
   h('p',{class:'meta',text:yes.length+' جاي'+(yes.length?': '+yes.map(function(v){return v.voter}).join('، '):'')}),
   h('div',{class:'trow'},[h('span',{text:'المطلوب '+needOf(p)+' لاعب'}),h('b',{text:yes.length>=needOf(p)?'العدد كمل':'ناقص '+(needOf(p)-yes.length)})]),
   no.length?h('p',{class:'meta',text:'مش جاي: '+no.map(function(v){return v.voter}).join('، ')}):null,
   h('div',{class:'tally'},rows),
+  yes.length>=2?h('h4',{text:'الفريقين (أحمر وأزرق)'}):null,
+  yes.length>=2?teamsEl(splitTeams(yes)):null,
   h('label',{text:'جاي؟'}),
   h('div',{class:'row'},[btn('جاي',c.coming==='yes',function(){c.coming='yes';render()}),btn('مش هاجي',c.coming==='no',function(){c.coming='no';render()})])];
  if(c.coming==='yes'){kids.push(h('p',{class:'meta',text:'أنهي يوم يناسبك؟'}),dayPicker(p.days.map(function(d){return{v:d,l:d}}),c.days,render),
-  h('label',{text:'الملعب'}),h('div',{class:'row'},PITCHES.map(function(x){return btn(x.l,c.pitch===x.v,function(){c.pitch=x.v;render()})}).concat([btn('أي واحد فيهم',c.pitch==='any',function(){c.pitch='any';render()})])))}
- kids.push(btn(mine?'غيّر صوتي':'سجّل صوتي',false,function(){send('votes',{proposal_id:p.id,voter:me,coming:c.coming==='yes',days:c.coming==='yes'?c.days:[],pitch:c.coming==='yes'?c.pitch:'any'})},'main',!can||c.busy));
+  h('label',{text:'الملعب'}),h('div',{class:'row'},PITCHES.map(function(x){return btn(x.l,c.pitch===x.v,function(){c.pitch=x.v;render()})}).concat([btn('أي واحد فيهم',c.pitch==='any',function(){c.pitch='any';render()})])),
+  h('label',{text:'بتلعب في أنهي مراكز؟ (اختار مركزين على الأقل)'}),h('div',{class:'row'},POS.map(function(x){return btn(x.l,c.positions.indexOf(x.v)>=0,function(){toggle(c.positions,x.v);render()})})),
+  c.positions.length<2?h('div',{class:'note',text:'اختار مركزين على الأقل عشان نقسم الفرق.'}):null)}
+ kids.push(btn(mine?'غيّر صوتي':'سجّل صوتي',false,function(){send('votes',{proposal_id:p.id,voter:me,coming:c.coming==='yes',days:c.coming==='yes'?c.days:[],pitch:c.coming==='yes'?c.pitch:'any',positions:c.coming==='yes'?c.positions:[]})},'main',!can||c.busy));
  if(!me)kids.push(h('div',{class:'note',text:'سجّل اسمك الأول قبل ما تصوّت.'}));
  kids.push(h('div',{class:'row'},[h('a',{class:'btn a-btn',href:'https://wa.me/?text='+encodeURIComponent(shareText(p)),target:'_blank',rel:'noopener',text:'ابعت النتيجة واتساب'}),
   h('button',{type:'button',class:'btn',onclick:function(){copyText(shareText(p),function(){copied[p.id]=true;render();setTimeout(function(){copied[p.id]=false;render()},1500)})},text:copied[p.id]?'اتنسخت':'انسخ النتيجة'})]));
@@ -140,6 +157,8 @@ function viewCard(p){var me=state.name.trim(),c=cardState(p);
   ab.push(delBtn('proposal',p.id,'امسح الماتش كله'));kids.push(h('div',{class:'motm'},ab))}
  return h('div',{class:'card'},kids)}
 
+function teamsEl(t){function box(cls,name,a){return h('div',{class:'team '+cls},[h('h4',{text:name+' ('+a.length+')'})].concat(a.map(function(x){return h('div',{class:'p'},[h('span',{text:x.n}),h('i',{text:posLabel(x.p)})])})))}
+ return h('div',{class:'teams'},[box('red','الأحمر',t.red),box('blue','الأزرق',t.blue)])}
 function dayPicker1(options,cur,fn){return h('div',{class:'days'},options.map(function(d){return btn(d,cur===d,function(){fn(d)})}))}
 function markBtn(id,mk){var key='mark'+id;return h('button',{type:'button',class:'btn main',disabled:admin.busy,onclick:function(){if(admin.confirm!==key){admin.confirm=key;render();return}admin.confirm='';admin.busy=true;render();rpc('admin_mark_played',{row_id:id,day:mk.day,pitch:mk.pitch,play_time:mk.time,passcode:admin.code}).then(function(r){admin.busy=false;if(r!==true){admin.err='ماتثبتش. اتأكد من الكود.'}reload()}).catch(function(){admin.busy=false;admin.err='مش شغال. اتأكد إنك شغّلت الـSQL الجديد في Supabase.';render()})},text:admin.confirm===key?'متأكد؟ دوس تاني':'اتلعب'})}
 function viewPlayedCard(p){var me=state.name.trim();var c=state.cards['p'+p.id]||(state.cards['p'+p.id]={player:'',busy:false,err:''});
