@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الماتش: مين معانا؟</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Tahoma,"Noto Sans Arabic",Arial,sans-serif;background:#fdfcfb;color:#251f21;font-size:16px;line-height:1.6}
+.wrap{max-width:720px;margin:0 auto;padding:0 20px 48px;display:flex;flex-direction:column;gap:22px}
+.hero{position:relative;overflow:hidden;margin:0 -20px;padding:36px 20px 28px;color:#fff;border-bottom:6px solid #facc15;background:repeating-linear-gradient(90deg,#15803d 0 56px,#16a34a 56px 112px)}
+.hero .circle{position:absolute;inset-inline-start:-60px;top:-40px;width:200px;height:200px;border:4px solid rgba(255,255,255,.35);border-radius:50%}
+.hero>*:not(.circle){position:relative}
+.kicker{display:inline-block;margin:0 0 8px;padding:4px 12px;background:#facc15;color:#14532d;border-radius:999px;font-weight:700;font-size:13px}
+h1{margin:0;font-size:44px;line-height:1.15;font-weight:800;text-shadow:0 2px 0 rgba(0,0,0,.25)}
+.sub{margin:8px 0 0;color:#f0fdf4}
+.name{padding:14px;background:#fef9c3;border:2px solid #facc15;border-radius:16px}
+label{display:block;font-size:14px;color:#585254;margin-bottom:6px}
+input[type=text]{width:100%;height:48px;padding:0 12px;border:1px solid #d6d3d1;border-radius:10px;font:inherit;background:#fff}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;cursor:pointer}
+.btn{min-height:48px;padding:0 18px;border-radius:12px;border:2px solid #16a34a;background:#fff;color:#14532d;font-weight:700;font-size:15px}
+.btn.on{background:#16a34a;border-color:#15803d;color:#fff}
+.btn.main{width:100%;min-height:56px;border:0;background:#facc15;color:#14532d;font-size:18px;font-weight:800;box-shadow:0 4px 0 #ca8a04}
+.btn:disabled{background:#e5e7eb;color:#9ca3af;border-color:#e5e7eb;box-shadow:none;cursor:default}
+.days{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.days .btn{min-height:56px}
+h2{margin:0;font-size:24px}
+h3{margin:0;font-size:20px;font-weight:800;color:#14532d}
+h4{margin:0;font-size:16px;font-weight:800;color:#14532d}
+.card{display:flex;flex-direction:column;gap:12px;padding:18px;background:#f0fdf4;border:2px solid #16a34a;border-top-width:8px;border-radius:20px}
+.meta{margin:0;color:#585254}
+.tally{display:flex;flex-direction:column;gap:6px}
+.trow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 14px;background:#fff;border:1px solid #bbf7d0;border-radius:12px}
+.trow b{min-width:34px;padding:2px 8px;text-align:center;color:#fff;background:#16a34a;border-radius:999px}
+.motm{display:flex;flex-direction:column;gap:12px;margin-top:6px;padding-top:12px;border-top:2px dashed #16a34a}
+.note{padding:12px 14px;border-inline-start:3px solid #d6d3d1;color:#585254}
+.err{padding:12px 14px;border-inline-start:3px solid #ed313e;color:#b91c1c}
+.btn.del{min-height:36px;padding:0 12px;border-color:#ed313e;color:#b91c1c;font-size:14px}.btn.main.del{width:100%}.adm{background:none;border:0;text-align:start;text-decoration:underline;padding:4px 0;color:#9ca3af}
+.foot{color:#585254;font-size:14px}
+@media(min-width:768px){h1{font-size:60px}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+// ===== Settings =====
+var SUPABASE_URL = "https://dtwihlcnxqvmmhzbhlkh.supabase.co";
+var SUPABASE_KEY = "sb_publishable_0cSrdtE0Hn-rWPnlaQFzmg_YukiABUE";
+// ====================
+var AR_DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+var AR_MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+var PITCHES=[{v:'ibtikaria',l:'ملعب الابتكارية'},{v:'ones',l:'ملاعب ون'}];
+var TIMES=['5 م','6 م','7 م','8 م','9 م','10 م','11 م','12 ص'];
+function pitchLabel(v){for(var i=0;i<PITCHES.length;i++)if(PITCHES[i].v===v)return PITCHES[i].l;return v==='both'?'هنصوّت على الملعب':'أي ملعب'}
+function nextDays(){var n=new Date(Date.now()+3*3600*1000);var a=[];for(var i=0;i<7;i++){var d=new Date(Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate()+i));var s=AR_DAYS[d.getUTCDay()]+' '+d.getUTCDate()+' '+AR_MONTHS[d.getUTCMonth()];a.push({v:s,l:s+(i===0?' (اليوم)':''),short:d.getUTCDate()+' '+AR_MONTHS[d.getUTCMonth()]})}return a}
+var H={apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY,'Content-Type':'application/json'};
+function ok(r){if(!r.ok)throw new Error(r.status);return r}
+function listProposals(){return fetch(SUPABASE_URL+'/rest/v1/proposals?select=*,votes(*),motm(*)&order=created_at.desc&limit=20',{headers:H}).then(ok).then(function(r){return r.json()})}
+function addProposal(p){return fetch(SUPABASE_URL+'/rest/v1/proposals',{method:'POST',headers:Object.assign({Prefer:'return=minimal'},H),body:JSON.stringify(p)}).then(ok)}
+function upsert(t,row){return fetch(SUPABASE_URL+'/rest/v1/'+t+'?on_conflict=proposal_id,voter',{method:'POST',headers:Object.assign({Prefer:'resolution=merge-duplicates,return=minimal'},H),body:JSON.stringify(row)}).then(ok)}
+
+function rpc(name,args){return fetch(SUPABASE_URL+'/rest/v1/rpc/'+name,{method:'POST',headers:H,body:JSON.stringify(args)}).then(ok).then(function(r){return r.json()})}
+var admin={on:false,asking:false,code:'',err:'',busy:false,confirm:''};
+function adminLogin(){admin.busy=true;admin.err='';render();rpc('admin_check',{passcode:admin.code}).then(function(r){admin.busy=false;if(r===true){admin.on=true;admin.asking=false}else{admin.err='الكود غلط.';admin.code=''}render()}).catch(function(){admin.busy=false;admin.err='مش شغال. اتأكد إن كود الأدمن اتضاف في Supabase.';render()})}
+function adminDelete(kind,id){var key=kind+id;if(admin.confirm!==key){admin.confirm=key;render();return}admin.confirm='';admin.busy=true;render();rpc('admin_delete',{kind:kind,row_id:id,passcode:admin.code}).then(function(r){admin.busy=false;if(r!==true){admin.on=false;admin.code='';admin.err='الكود مش مقبول.'}reload()}).catch(function(){admin.busy=false;admin.err='ماتمسحش. جرب تاني.';render()})}
+function delBtn(kind,id,label){var key=kind+id;return h('button',{type:'button',class:'btn del',disabled:admin.busy,onclick:function(){adminDelete(kind,id)},text:admin.confirm===key?'متأكد؟ دوس تاني':label})}
+function h(tag,attrs,kids){var e=document.createElement(tag);for(var k in (attrs||{})){var v=attrs[k];if(k==='class')e.className=v;else if(k==='text')e.textContent=v;else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),v);else if(v===true)e.setAttribute(k,'');else if(v!==false&&v!=null)e.setAttribute(k,v)}
+ (kids||[]).forEach(function(c){if(c==null||c===false)return;e.appendChild(typeof c==='string'?document.createTextNode(c):c)});return e}
+
+var state={name:'',tab:'games',items:null,error:'',draft:{days:[],time:'9 م',pitch:'both',busy:false,err:''},cards:{}};
+try{state.name=localStorage.getItem('kora-name')||''}catch(e){}
+function setName(v){state.name=v;try{localStorage.setItem('kora-name',v)}catch(e){}}
+function cardState(p){var me=state.name.trim();var c=state.cards[p.id];if(!c){var mine=p.votes.filter(function(v){return v.voter===me})[0];var mm=p.motm.filter(function(m){return m.voter===me})[0];c=state.cards[p.id]={coming:mine?(mine.coming?'yes':'no'):'yes',days:mine?mine.days.slice():[],pitch:mine?mine.pitch:'any',player:mm?mm.player:'',busy:false,err:''}}return c}
+function toggle(arr,v){var i=arr.indexOf(v);if(i>=0)arr.splice(i,1);else arr.push(v)}
+function btn(label,on,fn,cls,dis){return h('button',{type:'button',class:'btn '+(cls||'')+(on?' on':''),onclick:fn,disabled:!!dis,'aria-pressed':on?'true':null,text:label})}
+function dayPicker(options,picked,rerender){return h('div',{class:'days'},options.map(function(d){return btn(d.l,picked.indexOf(d.v)>=0,function(){toggle(picked,d.v);rerender()})}))}
+
+function viewPropose(){var d=state.draft,days=nextDays();var ready=state.name.trim()&&d.days.length>0;
+ return h('section',{class:'sec'},[h('h2',{text:'اقترح ماتش'}),
+  h('p',{class:'meta',text:'أنهي أيام تنفع معاك؟ (اختار أكتر من يوم لو عايز)'}),
+  dayPicker(days,d.days,render),
+  h('label',{text:'الوقت'}),h('div',{class:'row'},TIMES.map(function(t){return btn(t,d.time===t,function(){d.time=t;render()})})),
+  h('label',{text:'الملعب'}),h('div',{class:'row'},PITCHES.map(function(p){return btn(p.l,d.pitch===p.v,function(){d.pitch=p.v;render()})}).concat([btn('نصوّت عليه',d.pitch==='both',function(){d.pitch='both';render()})])),
+  btn(d.busy?'ثانية واحدة…':'نزّل الماتش',false,function(){d.busy=true;d.err='';render();addProposal({proposer:state.name.trim(),days:d.days.slice(),play_time:d.time,pitch:d.pitch}).then(function(){d.days=[];d.busy=false;state.tab='games';reload()}).catch(function(){d.busy=false;d.err='ماتحفظش. اتأكد من النت وجرب تاني.';render()})},'main',!ready||d.busy),
+  !ready?h('div',{class:'note',text:'اكتب اسمك واختار يوم. لازم كل واحد يكتب اسمه يا بطل.'}):null,
+  d.err?h('div',{class:'err',text:d.err}):null])}
+
+function viewCard(p){var me=state.name.trim(),c=cardState(p);
+ var yes=p.votes.filter(function(v){return v.coming}),no=p.votes.filter(function(v){return!v.coming});
+ var tally={};p.motm.forEach(function(m){var k=m.player.trim();if(k)tally[k]=(tally[k]||0)+1});
+ var top=Object.keys(tally).sort(function(a,b){return tally[b]-tally[a]}).map(function(k){return k+': '+tally[k]}).join(' · ');
+ var can=me&&(c.coming==='no'||c.days.length>0);var mine=p.votes.some(function(v){return v.voter===me});
+ var rows=p.days.map(function(d){return h('div',{class:'trow'},[h('span',{text:d}),h('b',{text:String(yes.filter(function(v){return v.days.indexOf(d)>=0}).length)})])})
+  .concat(PITCHES.map(function(x){return h('div',{class:'trow'},[h('span',{text:x.l}),h('b',{text:String(yes.filter(function(v){return v.pitch===x.v}).length)})])}));
+ function send(table,row){c.busy=true;c.err='';render();upsert(table,row).then(function(){c.busy=false;reload()}).catch(function(){c.busy=false;c.err='ماتحفظش. اتأكد من النت وجرب تاني.';render()})}
+ var kids=[h('h3',{text:p.proposer+' بيقترح ماتش'}),
+  h('p',{class:'meta',text:'الوقت: '+p.play_time+' · الملعب: '+pitchLabel(p.pitch)}),
+  h('p',{class:'meta',text:yes.length+' جاي'+(yes.length?': '+yes.map(function(v){return v.voter}).join('، '):'')}),
+  no.length?h('p',{class:'meta',text:'مش جاي: '+no.map(function(v){return v.voter}).join('، ')}):null,
+  h('div',{class:'tally'},rows),
+  h('label',{text:'جاي؟'}),
+  h('div',{class:'row'},[btn('جاي',c.coming==='yes',function(){c.coming='yes';render()}),btn('مش هاجي',c.coming==='no',function(){c.coming='no';render()})])];
+ if(c.coming==='yes'){kids.push(h('p',{class:'meta',text:'أنهي يوم يناسبك؟'}),dayPicker(p.days.map(function(d){return{v:d,l:d}}),c.days,render),
+  h('label',{text:'الملعب'}),h('div',{class:'row'},PITCHES.map(function(x){return btn(x.l,c.pitch===x.v,function(){c.pitch=x.v;render()})}).concat([btn('أي واحد فيهم',c.pitch==='any',function(){c.pitch='any';render()})])))}
+ kids.push(btn(mine?'غيّر صوتي':'سجّل صوتي',false,function(){send('votes',{proposal_id:p.id,voter:me,coming:c.coming==='yes',days:c.coming==='yes'?c.days:[],pitch:c.coming==='yes'?c.pitch:'any'})},'main',!can||c.busy));
+ if(!me)kids.push(h('div',{class:'note',text:'اكتب اسمك فوق. لازم تكتب اسمك قبل ما تصوّت.'}));
+ var inp=h('input',{type:'text',id:'pl'+p.id,value:c.player,oninput:function(e){c.player=e.target.value;var b=document.getElementById('plb'+p.id);if(b)b.disabled=!(state.name.trim()&&c.player.trim())||c.busy}});inp.value=c.player;
+ kids.push(h('div',{class:'motm'},[h('h4',{text:'رجل الماتش'}),top?h('p',{class:'meta',text:top}):null,h('label',{for:'pl'+p.id,text:'مين نجم الماتش؟'}),inp,
+  h('button',{type:'button',id:'plb'+p.id,class:'btn',disabled:!(me&&c.player.trim())||c.busy,onclick:function(){send('motm',{proposal_id:p.id,voter:me,player:c.player.trim()})},text:'صوّت'})]));
+ if(c.err)kids.push(h('div',{class:'err',text:c.err}));
+ if(admin.on){var ab=[h('h4',{text:'إدارة (أدمن)'})];
+  p.votes.forEach(function(v){ab.push(h('div',{class:'trow'},[h('span',{text:v.voter+(v.coming?' (جاي)':' (مش جاي)')}),delBtn('vote',v.id,'امسح')]))});
+  p.motm.forEach(function(m){ab.push(h('div',{class:'trow'},[h('span',{text:m.voter+' ← '+m.player}),delBtn('motm',m.id,'امسح')]))});
+  ab.push(delBtn('proposal',p.id,'امسح الماتش كله'));kids.push(h('div',{class:'motm'},ab))}
+ return h('div',{class:'card'},kids)}
+
+function viewGames(){var kids=[h('h2',{text:'الماتشات المقترحة'})];
+ if(state.error)kids.push(h('div',{class:'err',text:state.error}));
+ if(!state.items&&!state.error)kids.push(h('p',{class:'meta',text:'ثانية بنحمّل…'}));
+ if(state.items&&!state.items.length)kids.push(h('div',{class:'note',text:'مفيش ماتشات لسه. دوس على "اقترح ماتش" وابدأ.'}));
+ (state.items||[]).forEach(function(p){kids.push(viewCard(p))});return h('section',{class:'sec',style:'display:flex;flex-direction:column;gap:16px'},kids)}
+
+function adminInp(){var i=h('input',{type:'password',id:'ac',autocomplete:'off',oninput:function(e){admin.code=e.target.value;var b=i.nextSibling;if(b)b.disabled=admin.busy||!admin.code}});i.value=admin.code;return i}
+function render(){var app=document.getElementById('app');var days=nextDays();
+ var nameInp=h('input',{type:'text',id:'nm',oninput:function(e){setName(e.target.value);refreshGates()}});nameInp.value=state.name;
+ var f=document.activeElement&&document.activeElement.id,pos=null;if(f==='nm'||f==='ac'||(f&&f.indexOf('pl')===0)){pos=document.activeElement.selectionStart}
+ var scroll=window.scrollY;
+ app.replaceChildren(
+  h('div',{class:'hero'},[h('div',{class:'circle','aria-hidden':'true'}),h('p',{class:'kicker',text:'أسبوع '+days[0].short+' إلى '+days[6].short}),h('h1',{text:'الماتش: مين معانا؟'}),h('p',{class:'sub',text:'اقترح، صوّت، واختار الملعب. الكل بيشوف الأصوات على طول.'})]),
+  h('div',{class:'name'},[h('label',{for:'nm',text:'اسمك (لازم يا كبير)'}),nameInp]),
+  h('div',{class:'row'},[btn('الماتشات',state.tab==='games',function(){state.tab='games';render()}),btn('اقترح ماتش',state.tab==='propose',function(){state.tab='propose';render()})]),
+  state.tab==='propose'?viewPropose():viewGames(),
+  h('p',{class:'foot',text:'أي حد معاه اللينك يقدر يصوّت. الأسماء بيكتبها أصحابها ومفيش تحقق.'}),
+  admin.on?h('div',{class:'row'},[h('span',{class:'foot',text:'وضع الأدمن شغال'}),h('button',{type:'button',class:'btn',onclick:function(){admin.on=false;admin.code='';admin.confirm='';render()},text:'اقفل'})]):
+  admin.asking?h('div',{class:'name'},[h('label',{for:'ac',text:'كود الأدمن'}),adminInp(),h('button',{type:'button',class:'btn main',disabled:admin.busy||!admin.code,onclick:adminLogin,text:'ادخل'}),admin.err?h('div',{class:'err',text:admin.err}):null]):
+  h('button',{type:'button',class:'foot adm',onclick:function(){admin.asking=true;admin.err='';render()},text:'أدمن'}));
+ window.scrollTo(0,scroll);
+ if(f){var el=document.getElementById(f);if(el){el.focus();if(pos!=null)try{el.setSelectionRange(pos,pos)}catch(e){}}}}
+function refreshGates(){render()}
+var last='';
+function reload(){listProposals().then(function(r){var s=JSON.stringify(r);state.error='';if(s!==last){last=s;state.items=r;state.cards={}}render()}).catch(function(){state.error='معرفتش أحمّل الماتشات. حدّث الصفحة وجرب تاني.';render()})}
+render();reload();
+setInterval(function(){var a=document.activeElement;if(a&&a.tagName==='INPUT'&&a.id!=='nm')return;if(admin.busy||admin.confirm)return;
+ listProposals().then(function(r){var s=JSON.stringify(r);if(s!==last){last=s;state.items=r;state.error='';render()}}).catch(function(){})},15000);
+</script>
+</body>
+</html>
